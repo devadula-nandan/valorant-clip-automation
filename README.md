@@ -5,6 +5,8 @@ This project automates your entire Valorant highlight workflow
 
 All of this is controlled by a single startup batch file and one Python automation script.
 
+https://github.com/user-attachments/assets/c436a6c2-2702-49c4-aab2-b0690a7d5743
+
 ## Flow
 ```text
 PC boots
