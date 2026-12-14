@@ -1,0 +1,5 @@
+# build only (icon resource)
+pillow
+# tests/av_test.py only
+numpy
+pyaudiowpatch
