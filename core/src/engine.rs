@@ -123,6 +123,7 @@ impl Engine {
         self.game = running;
         if running {
             self.shutdown_at = None;
+            sys::close_riot_client_window();
             match Recorder::new() {
                 Ok(r) => { self.health = format!("Capture: {}", r.capture); self.rec = Some(r); }
                 Err(e) => { self.health = format!("Recorder failed: {e}"); self.ui.notice(&format!("Can't record: {e}")); }
@@ -275,7 +276,7 @@ impl Engine {
                     }
                 }
             }
-            Cmd::Delete { id } => if !id.is_empty() && !id.contains(['/', '\\', '.']) { let _ = fs::remove_dir_all(dir(&id)); },
+            Cmd::Delete { id } => if !id.is_empty() && !id.contains(['/', '\\', '.']) { clips::remove_match(dir(&id)); },
             Cmd::CancelShutdown => { self.shutdown_at = None; self.ui.notice("Shutdown cancelled"); }
             Cmd::Quit => return false,
         }
@@ -430,7 +431,7 @@ fn upload(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<()
             m.save(d);
             ui.card("Uploaded".into(), title.clone(), None);
             ui.notify("Highlights uploaded", &title, Some(PathBuf::from(url)));
-            if s.delete_after_upload { let _ = fs::remove_dir_all(d); }
+            if s.delete_after_upload { clips::remove_videos(d.to_path_buf()); }
             Ok(())
         }
         Err(e) => {
@@ -441,22 +442,42 @@ fn upload(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<()
     }
 }
 
+/// The session's match.json: what it was made of (maps, kills, rounds, clips), for the app and
+/// the YouTube description.
+fn session_summary(id: String, matches: &[(PathBuf, Match)]) -> Match {
+    let mut maps: Vec<&str> = matches.iter().map(|(_, m)| m.map.as_str()).filter(|m| !m.is_empty()).collect();
+    maps.dedup();
+    let n = matches.len();
+    let mut m = Match {
+        id, map: "Session".into(), started: matches[0].1.started.clone(), ended: sys::local_time().iso(),
+        result: format!("{n} match{} · {}", if n == 1 { "" } else { "es" }, maps.join(", ")),
+        highlights: "highlights.mp4".into(), state: "ready".into(), ..Default::default()
+    };
+    for (d, x) in matches {
+        m.kills.extend(x.kills.iter().cloned());
+        m.deaths.extend(x.deaths.iter().cloned());
+        m.rounds.extend(x.rounds.iter().cloned());
+        m.clips.extend(x.clips.iter().map(|c| Clip { file: d.join(&c.file).to_string_lossy().into(), ..c.clone() }));
+    }
+    m.duration = m.clips.iter().map(|c| c.end - c.start).sum();
+    m
+}
+
 /// One video for the whole session: the matches' highlights joined in order.
 fn bulk(dirs: &[PathBuf], s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<(), String> {
-    let parts: Vec<Clip> = dirs.iter().filter_map(|d| {
-        let m = Match::load(d)?;
-        (!m.highlights.is_empty()).then(|| Clip { file: d.join(&m.highlights).to_string_lossy().into(), ..Default::default() })
-    }).collect();
-    if parts.is_empty() || !youtube::connected() { return Ok(()); }
+    let matches: Vec<(PathBuf, Match)> = dirs.iter().filter_map(|d| Some((d.clone(), Match::load(d)?)))
+        .filter(|(_, m)| !m.highlights.is_empty()).collect();
+    if matches.is_empty() || !youtube::connected() { return Ok(()); }
     set("Joining the session", 0.0);
+    let parts: Vec<Clip> = matches.iter().map(|(d, m)| Clip { file: d.join(&m.highlights).to_string_lossy().into(), ..Default::default() }).collect();
     let root = Path::new(&s.clips_dir);
-    let session = root.join(format!("Session {}", sys::local_time().iso().replace(':', "-")));
+    let name = format!("Session {}", sys::local_time().iso().replace(':', "-"));
+    let session = root.join(&name);
     let _ = fs::create_dir_all(session.join("clips"));
     clips::highlights(&session, &parts)?;
-    let m = Match { id: "session".into(), map: "Session".into(), started: sys::local_time().iso(), highlights: "highlights.mp4".into(),
-                    state: "ready".into(), ..Default::default() };
+    let m = session_summary(name, &matches);
     m.save(&session);
     upload(&session, s, ui, set)?;
-    if s.delete_after_upload { for d in dirs { let _ = fs::remove_dir_all(d); } }
+    if s.delete_after_upload { for d in dirs { clips::remove_match(d.clone()); } }
     Ok(())
 }

@@ -49,10 +49,13 @@ Needed on the build machine:
 - `cargo install cargo-obs-build` (downloads the OBS 32 runtime)
 - .NET 10 SDK
 - Visual Studio 2022+ Build Tools with "Desktop development with C++"
-- In `vendor/` (not in git): `ffmpeg.exe`, `icon.ico`, and for YouTube `client_secret.json`
+- In `vendor/` (not in git): `ffmpeg.exe` and, for YouTube, `client_secret.json`. Make the icon
+  (`vendor/icon.ico` and `ui/Assets/AppIcon.ico`) with `python tools/make_icon.py` (needs Pillow).
 
 ```powershell
-python build.py
+python build.py            # build, then swap into dist\ValorantClipper
+python build.py --stage    # build into dist\ValorantClipper.new only (safe while playing)
+python build.py --swap     # swap a staged build in (VALORANT and the app must be closed)
 ```
 
 The result is `dist\ValorantClipper\`. Copy the whole folder; the exe needs the DLLs next to it.

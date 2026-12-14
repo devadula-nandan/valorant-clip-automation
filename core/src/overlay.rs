@@ -3,8 +3,8 @@
 //! 32-bit DIB and pushed with UpdateLayeredWindow (per-pixel alpha). Shown only while VALORANT is
 //! the active window and there is something to show.
 //!
-//! Layout at 1080p (scaled by screen height), top to bottom from y = 240 on the left edge, under
-//! the minimap and above chat: REC pill, up to two toasts, the match card, a notice.
+//! Layout at 1080p (scaled by screen height), top to bottom from y = 450 on the left edge (700 on the
+//! right), clear of the minimap, FPS graph and combat report: REC pill, toasts, match card, notice.
 use crate::ui::{Accent, Model};
 use std::{sync::Mutex, time::Instant};
 use windows::{
@@ -133,7 +133,7 @@ impl Overlay {
             let lw = WIDTH;
             // x of an item of width iw, from the window's edge
             let at = |iw: f32| if right { lw - 20.0 - iw } else { 20.0 };
-            let mut y = if right { 290.0 } else { 240.0 };
+            let mut y = if right { 700.0 } else { 450.0 };
 
             if m.recording {
                 let label = format!("{}", m.clipped);

@@ -49,10 +49,19 @@ public static class Core
         var root = ClipsDir;
         if (!Directory.Exists(root)) return [];
         return Directory.GetDirectories(root)
-            .Where(d => File.Exists(Path.Combine(d, "match.json")))
+            .Where(d => File.Exists(Path.Combine(d, "match.json")) && !Deleted.Contains(d))
             .OrderByDescending(Path.GetFileName)
             .Select(d => (d, Read(Path.Combine(d, "match.json"))))
             .ToList();
+    }
+
+    /// Matches deleted from the window: hidden at once, while the core removes the files.
+    static readonly HashSet<string> Deleted = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void Delete(string dir)
+    {
+        Deleted.Add(dir);
+        Send("delete", ("id", Path.GetFileName(dir)));
     }
 
     /// The core lives one folder up (ui\ValorantClipper.UI.exe → ValorantClipper.exe).
@@ -80,5 +89,5 @@ public static class Core
     public static double D(this JsonNode? n, string key) => n?[key] is JsonValue v && v.TryGetValue(out double d) ? d : 0;
     public static JsonArray A(this JsonNode? n, string key) => n?[key] as JsonArray ?? [];
 
-    public static string Clock(double s) => s < 0 ? "" : $"{(int)(s / 60)}:{s % 60:00}";
+    public static string Clock(double s) => s < 0 ? "" : $"{(int)Math.Round(s) / 60}:{(int)Math.Round(s) % 60:00}";
 }

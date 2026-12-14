@@ -27,7 +27,7 @@ fn client() -> Result<(String, String), String> {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(120))).build().into()
+    ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(Duration::from_secs(120))).build().into()
 }
 
 fn random(n: usize) -> Vec<u8> { let mut b = vec![0u8; n]; let _ = getrandom::fill(&mut b); b }
@@ -210,4 +210,25 @@ pub fn next_title() -> String {
     let n = match prev.split_once(' ') { Some((d, n)) if d == day => n.trim().parse::<u32>().unwrap_or(0) + 1, _ => 1 };
     let _ = fs::write(&p, format!("{day} {n}"));
     format!("Valorant Highlights {:02} {} {} ({n})", t.day, t.month_name(), t.year)
+}
+
+#[cfg(test)]
+mod tests {
+    /// YouTube acknowledges each chunk with "308 Resume Incomplete" and no Location header;
+    /// the agent must hand that back as a response, not fail it as a broken redirect.
+    #[test]
+    fn chunk_ack_308_is_a_response() {
+        use std::io::{Read, Write};
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/up", srv.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut c, _) = srv.accept().unwrap();
+            let mut b = [0u8; 4096];
+            let _ = c.read(&mut b);
+            let _ = c.write_all(b"HTTP/1.1 308 Resume Incomplete\r\nRange: bytes=0-99\r\nContent-Length: 0\r\n\r\n");
+        });
+        let r = super::agent().put(&url).send(&[0u8; 100][..]).expect("308 must not be an error");
+        assert_eq!(r.status().as_u16(), 308);
+        assert_eq!(r.headers().get("range").unwrap(), "bytes=0-99");
+    }
 }

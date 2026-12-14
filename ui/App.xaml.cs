@@ -31,6 +31,8 @@ public partial class App : Application
             Exit();
             return;
         }
+        // WebView2 (YouTube embeds) keeps its profile with the app's data, not next to the exe.
+        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(Core.Data, "WebView2"));
         try
         {
             Core.EnsureRunning();

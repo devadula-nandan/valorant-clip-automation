@@ -58,7 +58,9 @@ pub struct Match {
 
 impl Match {
     pub fn load(dir: &Path) -> Option<Match> { serde_json::from_slice(&fs::read(dir.join("match.json")).ok()?).ok() }
+    /// Never recreates a deleted match folder.
     pub fn save(&self, dir: &Path) {
+        if !dir.is_dir() { return; }
         let _ = crate::settings::write_atomic(&dir.join("match.json"), serde_json::to_vec_pretty(self).unwrap_or_default());
     }
     pub fn round_at(&self, t: f64) -> u32 {
@@ -68,6 +70,33 @@ impl Match {
 
 pub fn tag_for(kills: usize) -> &'static str {
     match kills { 0 => "Quick", 1 => "Kill", 2 => "2K", 3 => "3K", 4 => "4K", _ => "ACE" }
+}
+
+/// Deletes a whole match. match.json goes first so the match vanishes from the app at once;
+/// video files the window's player still holds are retried for a few seconds.
+pub fn remove_match(dir: PathBuf) {
+    let _ = fs::remove_file(dir.join("match.json"));
+    retry_remove(move || fs::remove_dir_all(&dir).is_ok() || !dir.exists());
+}
+
+/// Deletes a match's videos but keeps match.json (kills, clips, YouTube link).
+/// After upload: everything in the match folder goes except match.json (the record with the
+/// YouTube link, so the window can still show the match).
+pub fn remove_videos(dir: PathBuf) {
+    retry_remove(move || {
+        let left = || fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.file_name() != "match.json").map(|e| e.path()).collect::<Vec<_>>();
+        for p in left() { let _ = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) }; }
+        left().is_empty()
+    });
+}
+
+fn retry_remove(done: impl Fn() -> bool + Send + 'static) {
+    std::thread::spawn(move || {
+        for _ in 0..20 {
+            if done() { return; }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
 }
 
 /// Kills closer than `gap` join one clip (at most 60 s); quick clips are the N seconds before the
@@ -233,5 +262,20 @@ mod tests {
         let m = Match { duration: 60.0, kills: vec![mark(10.0, 1), mark(35.0, 2), mark(38.0, 2), mark(42.0, 2)], quick: vec![mark(55.0, 2)], ..Default::default() };
         let c: Vec<_> = plan(&m, &s).into_iter().map(|c| (c.file, c.start, c.end)).collect();
         assert_eq!(c, vec![("clips/01 R1 Kill.mp4".into(), 6.0, 12.0), ("clips/02 R2 3K.mp4".into(), 25.0, 55.0)]);
+    }
+
+    #[test]
+    fn deleted_match_stays_deleted_and_upload_cleanup_keeps_the_record() {
+        let root = std::env::temp_dir().join(format!("vc-del-{}", std::process::id()));
+        let (a, b) = (root.join("a"), root.join("b"));
+        for d in [&a, &b] { fs::create_dir_all(d.join("clips")).unwrap(); fs::write(d.join("match.mp4"), b"x").unwrap(); fs::write(d.join("clips/01.mp4"), b"x").unwrap(); fs::write(d.join("thumb.jpg"), b"x").unwrap(); Match::default().save(d); }
+        remove_match(a.clone());
+        remove_videos(b.clone());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        Match::default().save(&a);                      // a late save must not bring the folder back
+        assert!(!a.exists());
+        assert_eq!(fs::read_dir(&b).unwrap().count(), 1, "only match.json is left");
+        assert!(b.join("match.json").exists());
+        let _ = fs::remove_dir_all(root);
     }
 }

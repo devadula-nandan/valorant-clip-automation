@@ -65,14 +65,57 @@ pub fn open(target: &str) -> bool {
 }
 
 pub fn launch_game() -> Result<(), String> {
+    // A Riot Client that is already open ignores --launch-product and only shows itself;
+    // its local API starts the game instead.
+    if riot_api_launch() { return Ok(()); }
     let lnk = r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Riot Games\VALORANT.lnk";
-    if Path::new(lnk).exists() && open(lnk) { return Ok(()); }
     let riot = r"C:\Riot Games\Riot Client\RiotClientServices.exe";
-    if Path::new(riot).exists() {
-        return Command::new(riot).args(["--launch-product=valorant", "--launch-patchline=live"])
-            .spawn().map(|_| ()).map_err(|e| e.to_string());
+    let started = (Path::new(lnk).exists() && open(lnk))
+        || (Path::new(riot).exists() && Command::new(riot).args(["--launch-product=valorant", "--launch-patchline=live"]).spawn().is_ok());
+    if !started { return Err("VALORANT is not installed in the usual place".into()); }
+    // A freshly started client often stops at its own window too: once its API is up, ask again.
+    std::thread::spawn(|| {
+        // Until the game runs (up to ~2 min): an early "OK" from a client still signing in can be
+        // a no-op, so after one, give the game 10 s to appear before asking again.
+        let mut wait = 2;
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            if game_running() { return; }
+            wait = if riot_api_launch() { 10 } else { 2 };
+        }
+    });
+    Ok(())
+}
+
+/// Closes the Riot Client's window (its Electron UI, "Riot Client.exe") once the game has had
+/// time to start. The game only needs RiotClientServices, which keeps running.
+pub fn close_riot_client_window() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        if !game_running() { return; }
+        let _ = Command::new("taskkill").args(["/IM", "Riot Client.exe", "/F"]).creation_flags(CREATE_NO_WINDOW).status();
+        log::info!("closed the Riot Client window");
+    });
+}
+
+/// Asks a running Riot Client to start VALORANT, via the local API its lockfile describes
+/// ("name:pid:port:password:protocol"). False when the client isn't running or refuses.
+fn riot_api_launch() -> bool {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return false };
+    let Ok(lock) = std::fs::read_to_string(Path::new(&local).join(r"Riot Games\Riot Client\Config\lockfile")) else { return false };
+    let [_, _, port, pass, _] = lock.trim().split(':').collect::<Vec<_>>()[..] else { return false };
+    use base64::Engine;
+    let auth = base64::engine::general_purpose::STANDARD.encode(format!("riot:{pass}"));
+    // The client serves a self-signed certificate on 127.0.0.1 only.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(ureq::tls::TlsConfig::builder().disable_verification(true).build())
+        .timeout_global(Some(std::time::Duration::from_secs(5))).build().into();
+    let r = agent.post(format!("https://127.0.0.1:{port}/product-launcher/v1/products/valorant/patchlines/live"))
+        .header("Authorization", format!("Basic {auth}")).send_empty();
+    match r {
+        Ok(_) => { log::info!("asked the Riot Client to start VALORANT"); true }
+        Err(e) => { log::warn!("Riot Client API launch failed: {e}"); false }
     }
-    Err("VALORANT is not installed in the usual place".into())
 }
 
 pub fn set_start_with_windows(on: bool) {

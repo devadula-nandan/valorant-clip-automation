@@ -1,7 +1,11 @@
 """Builds dist/ValorantClipper/: the tray core, its OBS runtime, the WinUI window and ffmpeg.
 
-    python build.py            build into dist/ValorantClipper
-    python build.py <dir>      build into <dir> instead
+    python build.py            build, then swap it into dist/ValorantClipper
+    python build.py --stage    build into dist/ValorantClipper.new only (safe while playing)
+    python build.py --swap     swap a staged build in (VALORANT and the app must be closed)
+
+The build goes to a staging folder first; the swap is two renames, so a running app or game
+can never leave dist/ValorantClipper half-deleted.
 
 Needs (build machine only): Rust with the MSVC toolchain, cargo-obs-build (cargo install
 cargo-obs-build), the .NET 10 SDK, Visual Studio Build Tools (C++), and in vendor/:
@@ -50,8 +54,35 @@ def copy_tree(src, dst):
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.pdb"), dirs_exist_ok=True)
 
 
+DIST = os.path.join(ROOT, "dist", "ValorantClipper")
+STAGE = DIST + ".new"
+
+
+def running(*names):
+    out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.lower()
+    return [n for n in names if f'"{n.lower()}"' in out]
+
+
+def swap():
+    busy = running("VALORANT-Win64-Shipping.exe", "ValorantClipper.exe", "ValorantClipper.UI.exe")
+    if busy:
+        sys.exit(f"not swapping: {', '.join(busy)} running. Close them, then: python build.py --swap")
+    if not os.path.isdir(STAGE):
+        sys.exit("nothing staged: run python build.py --stage first")
+    old = DIST + ".old"
+    if os.path.exists(old):
+        shutil.rmtree(old)
+    if os.path.exists(DIST):
+        os.rename(DIST, old)      # fails as a whole if anything inside is locked: dist stays intact
+    os.rename(STAGE, DIST)
+    shutil.rmtree(old, ignore_errors=True)
+    print(f"swapped in {DIST}")
+
+
 def main():
-    dist = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "dist", "ValorantClipper")
+    if "--swap" in sys.argv:
+        return swap()
+    dist = STAGE
     for f in ("ffmpeg.exe", "icon.ico"):
         if not os.path.exists(os.path.join(VENDOR, f)):
             sys.exit(f"missing vendor/{f}")
@@ -65,7 +96,7 @@ def main():
         run(["cargo", "obs-build", "build", "--out-dir", "target/release"], CORE, env)
 
     if os.path.exists(dist):
-        shutil.rmtree(dist)          # fails while the app runs from dist: quit it first
+        shutil.rmtree(dist)
     os.makedirs(dist)
 
     # Core + OBS runtime
@@ -98,6 +129,8 @@ def main():
 
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(dist) for f in fs)
     print(f"\nbuilt {dist} ({size / 2**20:.0f} MB)")
+    if "--stage" not in sys.argv:
+        swap()
 
 
 if __name__ == "__main__":

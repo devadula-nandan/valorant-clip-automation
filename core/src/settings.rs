@@ -135,6 +135,16 @@ pub fn write_atomic(p: &std::path::Path, data: impl AsRef<[u8]>) -> std::io::Res
 mod tests {
     use super::*;
     #[test]
+    fn full_v1_file_keeps_upload_choices() {
+        let v1 = br#"{"after": 4.0, "before": 10.0, "bulk_upload": false, "clips_dir": "C:\\Users\\x\\Videos\\ValorantClipper",
+            "delete_after_upload": true, "gap": 20.0, "keep_awake": true, "launch_game": true, "notifications": true, "overlay": true,
+            "overlay_pos": "Top center", "playlist": "VALORANT", "privacy": "private", "quality": "High", "quick_clip": false,
+            "quick_secs": 30.0, "shutdown": true, "slow_len": 1.0, "slow_speed": 0.5, "slowmo": false, "start_with_windows": true, "upload": true}"#;
+        let s = parse(v1).sanitize();
+        assert_eq!((s.upload, s.bulk_upload, s.delete_after_upload, s.shutdown, s.gap), (true, false, true, true, 20.0));
+    }
+
+    #[test]
     fn keeps_good_fields_from_v1() {
         let s = parse(br#"{"before": 10.0, "overlay": true, "delete_after_upload": true, "overlay_pos": "Top center"}"#).sanitize();
         assert_eq!((s.before, s.delete_after_upload, s.overlay.as_str(), s.overlay_pos.as_str()), (10.0, true, "Minimal", "Left"));

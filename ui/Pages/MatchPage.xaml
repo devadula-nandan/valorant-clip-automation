@@ -23,7 +23,9 @@
 
         <!-- Player + timeline -->
         <MediaPlayerElement x:Name="Player" Grid.Row="1" AreTransportControlsEnabled="True" Stretch="Uniform" />
-        <StackPanel Grid.Row="2" Spacing="6">
+        <!-- After upload (local videos deleted): the YouTube video instead -->
+        <WebView2 x:Name="Yt" Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" />
+        <StackPanel x:Name="TimelinePanel" Grid.Row="2" Spacing="6">
             <Grid x:Name="Timeline" Height="36" CornerRadius="4" Background="{ThemeResource ControlFillColorDefaultBrush}"
                   PointerPressed="Timeline_PointerPressed" SizeChanged="Timeline_SizeChanged">
                 <Canvas x:Name="Marks" />
@@ -39,7 +41,7 @@
         </StackPanel>
 
         <!-- Clips + actions -->
-        <Grid Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" RowSpacing="12">
+        <Grid x:Name="Side" Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />

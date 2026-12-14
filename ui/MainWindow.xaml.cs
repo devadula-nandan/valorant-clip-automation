@@ -1,3 +1,4 @@
+using System;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,6 +16,26 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
+        // Mouse back/forward side buttons (also when a list or button already handled the click).
+        ((UIElement)Content).AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            var p = e.GetCurrentPoint(null).Properties;
+            if (p.IsXButton1Pressed && NavFrame.CanGoBack) NavFrame.GoBack();
+            else if (p.IsXButton2Pressed && NavFrame.CanGoForward) NavFrame.GoForward();
+            else return;
+            e.Handled = true;
+        }), true);
+        // When VALORANT starts, get out of the way: the window closes and the app carries on in the
+        // tray. Only on the change to "game", so opening the window mid-match keeps it open.
+        bool? wasGame = null;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        t.Tick += (_, _) =>
+        {
+            var game = Core.Status().S("state") is "game" or "recording";
+            if (wasGame == false && game) { t.Stop(); Close(); }
+            wasGame = game;
+        };
+        t.Start();
     }
 
     void TitleBar_PaneToggleRequested(TitleBar sender, object args) => NavView.IsPaneOpen = !NavView.IsPaneOpen;

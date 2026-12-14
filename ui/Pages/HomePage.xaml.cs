@@ -9,6 +9,7 @@ public sealed partial class HomePage : Page
 {
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     int _tick;
+    string _shown = "";
 
     public HomePage()
     {
@@ -60,8 +61,7 @@ public sealed partial class HomePage : Page
         if (_tick++ % 5 == 0)
         {
             var items = Core.Matches().Take(5).Select(x => MatchItem.From(x.Dir, x.M)).ToList();
-            Recent.Items.Clear();
-            foreach (var i in items) Recent.Items.Add(i.Row());
+            _shown = MatchItem.Fill(Recent, items, _shown, Delete);
             Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
     }
@@ -73,5 +73,13 @@ public sealed partial class HomePage : Page
     void CancelShutdown_Click(object sender, RoutedEventArgs e) => Core.Send("cancel_shutdown");
     void StartCore_Click(object sender, RoutedEventArgs e) => Core.EnsureRunning();
     void Folder_Click(object sender, RoutedEventArgs e) { Directory.CreateDirectory(Core.ClipsDir); Core.Open(Core.ClipsDir); }
+    async void Delete(MatchItem m)
+    {
+        if (!await MatchItem.ConfirmDelete(XamlRoot, $"“{m.Title}”")) return;
+        Core.Delete(m.Dir);
+        _tick = 0;
+        Refresh();
+    }
+
     void Recent_ItemClick(object sender, ItemClickEventArgs e) => Frame.Navigate(typeof(MatchPage), (string)((Grid)e.ClickedItem).Tag);
 }

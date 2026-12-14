@@ -50,8 +50,16 @@ public sealed partial class MatchPage : Page
         var full = System.IO.Path.Combine(_dir, "match.mp4");
         var hl = _m.S("highlights") is { Length: > 0 } h ? System.IO.Path.Combine(_dir, h) : "";
         _full = File.Exists(full);
+        TimelinePanel.Visibility = _full ? Visibility.Visible : Visibility.Collapsed;
         var src = _full ? full : File.Exists(hl) ? hl : "";
         if (src.Length > 0) Player.Source = MediaSource.CreateFromUri(new Uri(src));
+        else if (_m["upload"].S("url") is { Length: > 0 } url && url.Split('/').Last() is { Length: > 0 } id)
+        {
+            // Uploaded and cleaned up: only the YouTube player, full width.
+            Player.Visibility = Side.Visibility = Visibility.Collapsed;
+            Yt.Visibility = Visibility.Visible;
+            ShowYoutube(id);
+        }
         _timer.Start();
     }
 
@@ -62,6 +70,29 @@ public sealed partial class MatchPage : Page
         _timer.Stop();
         Player.MediaPlayer?.Pause();
         Player.Source = null;   // release the file so the core can re-cut or delete it
+        Yt.Close();
+    }
+
+    /// YouTube refuses embeds without a referring site (error 153), so the player lives in a tiny
+    /// local page served from a virtual https origin.
+    async void ShowYoutube(string id)
+    {
+        var dir = System.IO.Path.Combine(Core.Data, "player");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(System.IO.Path.Combine(dir, "yt.html"), """
+            <!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin">
+            <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head>
+            <body><script>
+            const v = new URLSearchParams(location.search).get('v');
+            document.body.innerHTML = `<iframe src="https://www.youtube.com/embed/${v}?rel=0&modestbranding=1&origin=${location.origin}"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
+              referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+            </script></body></html>
+            """);
+        await Yt.EnsureCoreWebView2Async();
+        Yt.CoreWebView2.SetVirtualHostNameToFolderMapping("player.valorantclipper", dir,
+            Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+        Yt.Source = new Uri($"https://player.valorantclipper/yt.html?v={Uri.EscapeDataString(id)}");
     }
 
     void Load()
@@ -208,15 +239,9 @@ public sealed partial class MatchPage : Page
 
     async void Delete_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new ContentDialog
-        {
-            XamlRoot = XamlRoot, Title = "Delete this match?",
-            Content = "The recording and all its clips are deleted from this PC. Videos already on YouTube stay there.",
-            PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
+        if (!await MatchItem.ConfirmDelete(XamlRoot, "this match")) return;
         Release();
-        Core.Send("delete", ("id", System.IO.Path.GetFileName(_dir)));
+        Core.Delete(_dir);
         Frame.GoBack();
     }
 }
