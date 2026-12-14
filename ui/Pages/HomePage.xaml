@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="ValorantClipper_UI.Pages.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ValorantClipper_UI.Pages">
+
+    <ScrollViewer>
+        <StackPanel Padding="32,16,32,32" Spacing="16">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Home" />
+
+            <!-- Status hero -->
+            <Border Style="{StaticResource Card}">
+                <Grid ColumnSpacing="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="Dot" Width="14" Height="14" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorDisabledBrush}" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="Headline" Style="{StaticResource SubtitleTextBlockStyle}" Text="Starting…" />
+                        <TextBlock x:Name="Detail" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button x:Name="LaunchBtn" Click="Launch_Click" Style="{StaticResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE768;" FontSize="14" />
+                                <TextBlock Text="Play VALORANT" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="Quick_Click" ToolTipService.ToolTip="Save the last seconds now (Insert)">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE7C8;" FontSize="14" />
+                                <TextBlock Text="Quick clip" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Live match stats -->
+            <Grid x:Name="LivePanel" ColumnSpacing="16" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Map" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveMap" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel></Border>
+                <Border Grid.Column="1" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Round" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveRound" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel></Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Kills clipped" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveKills" Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{StaticResource KillBrush}" /></StackPanel></Border>
+                <Border Grid.Column="3" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Recording for" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveClock" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel></Border>
+            </Grid>
+
+            <!-- Background work -->
+            <Border x:Name="WorkPanel" Style="{StaticResource Card}" Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <TextBlock x:Name="WorkLabel" />
+                        <TextBlock x:Name="WorkPct" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <ProgressBar x:Name="WorkBar" Maximum="1" />
+                </StackPanel>
+            </Border>
+
+            <InfoBar x:Name="ShutdownBar" Severity="Warning" IsClosable="False" Title="Shutting down">
+                <InfoBar.ActionButton>
+                    <Button Content="Cancel shutdown" Click="CancelShutdown_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <InfoBar x:Name="CoreBar" Severity="Error" IsClosable="False" Title="The recorder isn't running" Message="Recording and clipping happen in the tray app.">
+                <InfoBar.ActionButton>
+                    <Button Content="Start it" Click="StartCore_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <Grid>
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Recent matches" VerticalAlignment="Bottom" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <TextBlock x:Name="Free" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button Click="Folder_Click" Content="Open clips folder" />
+                </StackPanel>
+            </Grid>
+            <ListView x:Name="Recent" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Recent_ItemClick">
+            </ListView>
+            <TextBlock x:Name="Empty" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                       Text="No matches yet. Play a match and your kills are clipped automatically." />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

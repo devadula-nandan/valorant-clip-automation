@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="ValorantClipper_UI.Pages.MatchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ValorantClipper_UI.Pages">
+
+    <Grid Padding="32,16,32,16" RowSpacing="12" ColumnSpacing="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="360" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.ColumnSpan="2" Spacing="2">
+            <TextBlock x:Name="Title" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="Sub" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <!-- Player + timeline -->
+        <MediaPlayerElement x:Name="Player" Grid.Row="1" AreTransportControlsEnabled="True" Stretch="Uniform" />
+        <StackPanel Grid.Row="2" Spacing="6">
+            <Grid x:Name="Timeline" Height="36" CornerRadius="4" Background="{ThemeResource ControlFillColorDefaultBrush}"
+                  PointerPressed="Timeline_PointerPressed" SizeChanged="Timeline_SizeChanged">
+                <Canvas x:Name="Marks" />
+                <Rectangle x:Name="Head" Width="2" HorizontalAlignment="Left" Fill="White" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12">
+                    <Run Foreground="{StaticResource KillBrush}" Text="▮" /> kill
+                    <Run Foreground="{StaticResource DeathBrush}" Text="  ▮" /> death
+                    <Run Foreground="{ThemeResource AccentFillColorDefaultBrush}" Text="  ▬" /> clip  ·  click to jump
+                </TextBlock>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Clips + actions -->
+        <Grid Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <InfoBar x:Name="UploadBar" IsClosable="False" />
+            <ListView x:Name="Clips" Grid.Row="1" SelectionChanged="Clips_SelectionChanged">
+                <ListView.Header>
+                    <TextBlock Text="Clips" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,8" />
+                </ListView.Header>
+            </ListView>
+
+            <StackPanel Grid.Row="2" Spacing="8">
+                <StackPanel x:Name="TrimPanel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Trim selected clip" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <Button HorizontalAlignment="Stretch" Click="SetStart_Click"><TextBlock x:Name="StartText" /></Button>
+                        <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="SetEnd_Click"><TextBlock x:Name="EndText" /></Button>
+                    </Grid>
+                    <Button x:Name="RecutBtn" HorizontalAlignment="Stretch" Content="Save trim" Click="Recut_Click" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" />
+                </StackPanel>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <Button x:Name="UploadBtn" HorizontalAlignment="Stretch" Click="Upload_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE898;" FontSize="14" /><TextBlock Text="Upload" /></StackPanel>
+                    </Button>
+                    <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="Short_Click" ToolTipService.ToolTip="Vertical 1080×1920 video of your best clip">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8EA;" FontSize="14" /><TextBlock Text="Make Short" /></StackPanel>
+                    </Button>
+                </Grid>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <Button HorizontalAlignment="Stretch" Content="Open folder" Click="Folder_Click" />
+                    <Button Grid.Column="1" HorizontalAlignment="Stretch" Content="Delete match" Click="Delete_Click" />
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

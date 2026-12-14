@@ -1,2 +1,14 @@
-client_secret.json
-youtube_credentials.pkl
+# Build output
+core/target/
+ui/bin/
+ui/obj/
+ui/.vs/
+dist/
+*.user
+
+# Third-party binaries and secrets: never commit (see README → Build)
+vendor/
+client_secret*.json
+
+# cargo-obs-build download cache
+core/obs-build/.api-cache/
