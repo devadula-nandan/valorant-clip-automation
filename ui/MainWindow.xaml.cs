@@ -21,7 +21,13 @@ public sealed partial class MainWindow : Window
         root.ActualThemeChanged += (_, _) => ThemeCaption();
         root.Loaded += (_, _) => ThemeCaption();
         AppWindow.SetIcon("Assets/AppIcon.ico");
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
+        // Opens at its narrowest: the pages are laid out for this width.
+        const int width = 729;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(width, 820));
+        // Created here: under Native AOT, casting AppWindow.Presenter to OverlappedPresenter fails.
+        var presenter = OverlappedPresenter.Create();
+        presenter.PreferredMinimumWidth = width;
+        AppWindow.SetPresenter(presenter);
         // Mouse back/forward side buttons (also when a list or button already handled the click).
         ((UIElement)Content).AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
         {
