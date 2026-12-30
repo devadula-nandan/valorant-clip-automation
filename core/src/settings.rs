@@ -22,7 +22,8 @@ pub struct Settings {
     pub keep_matches_days: u32,
     pub min_free_gb: u32,
     // YouTube
-    pub upload: bool,
+    /// false: one video per match, right after it. true: all of the day's matches as one video
+    /// when VALORANT closes. Not uploading at all = YouTube not connected.
     pub bulk_upload: bool,
     pub privacy: String,
     pub playlist: String,
@@ -44,7 +45,7 @@ impl Default for Settings {
             clip_deaths: false, quick_clip: true, quick_secs: 30.0,
             quality: "High".into(), clips_dir: videos_dir().to_string_lossy().into(),
             keep_matches_days: 3, min_free_gb: 20,
-            upload: true, bulk_upload: false, privacy: "private".into(), playlist: "VALORANT".into(),
+            bulk_upload: false, privacy: "private".into(), playlist: "VALORANT".into(),
             delete_after_upload: false,
             overlay: "Minimal".into(), overlay_pos: "Left".into(), notifications: true, keep_awake: true,
             shutdown: false, start_with_windows: true, launch_game: true,
@@ -141,7 +142,7 @@ mod tests {
             "overlay_pos": "Top center", "playlist": "VALORANT", "privacy": "private", "quality": "High", "quick_clip": false,
             "quick_secs": 30.0, "shutdown": true, "slow_len": 1.0, "slow_speed": 0.5, "slowmo": false, "start_with_windows": true, "upload": true}"#;
         let s = parse(v1).sanitize();
-        assert_eq!((s.upload, s.bulk_upload, s.delete_after_upload, s.shutdown, s.gap), (true, false, true, true, 20.0));
+        assert_eq!((s.bulk_upload, s.delete_after_upload, s.shutdown, s.gap), (false, true, true, 20.0));
     }
 
     #[test]
@@ -152,10 +153,10 @@ mod tests {
 
     #[test]
     fn bad_values_fall_back() {
-        let s: Settings = serde_json::from_str(r#"{"before": 999, "quality": "Ultra", "upload": false, "old_key": 1}"#).unwrap();
+        let s: Settings = serde_json::from_str(r#"{"before": 999, "quality": "Ultra", "bulk_upload": true, "old_key": 1}"#).unwrap();
         let s = s.sanitize();
         assert_eq!(s.before, 30.0);
         assert_eq!(s.quality, "High");
-        assert!(!s.upload);
+        assert!(s.bulk_upload);
     }
 }

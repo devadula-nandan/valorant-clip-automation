@@ -34,10 +34,17 @@ pub enum Cmd {
     Quit,
 }
 
-enum Job { Process(PathBuf), Upload(PathBuf), Short(PathBuf), Recut(PathBuf), Bulk(Vec<PathBuf>) }
+enum Job { Process(PathBuf), Upload(PathBuf), Short(PathBuf), Recut(PathBuf), UploadRest }
 
 #[derive(Default, Clone)]
-struct Work { label: String, progress: f64, queued: usize }
+struct Work {
+    label: String,
+    progress: f64,
+    /// Waiting behind the current job, for the window.
+    queued: usize,
+    /// Every job not finished yet, the running one included. 0 = nothing left to do.
+    jobs: usize,
+}
 
 struct Live {
     dir: PathBuf,
@@ -56,10 +63,12 @@ pub struct Engine {
     game: bool,
     rec: Option<Recorder>,
     live: Option<Live>,
-    session: Vec<PathBuf>,
     jobs: Sender<Job>,
     work: Arc<Mutex<Work>>,
     health: String,
+    /// VALORANT was closed with "shut down when done" on: shut down once every upload is through.
+    shutdown_armed: bool,
+    /// Start of the 60 s countdown; only set when no work is left.
     shutdown_at: Option<Instant>,
 }
 
@@ -79,7 +88,8 @@ impl Engine {
         }
         let mut e = Engine {
             s, s_time: settings::modified(), ui, tail, state: state.unwrap_or_default(), map: String::new(), game: false,
-            rec: None, live: None, session: Vec::new(), jobs, work, health: String::new(), shutdown_at: None,
+            rec: None, live: None, jobs, work, health: String::new(),
+            shutdown_armed: false, shutdown_at: None,
         };
         e.recover();
         if e.s.launch_game && !sys::game_running() && !std::env::args().any(|a| a == "--background") {
@@ -122,7 +132,7 @@ impl Engine {
         if running == self.game { return; }
         self.game = running;
         if running {
-            self.shutdown_at = None;
+            self.disarm_shutdown();
             sys::close_riot_client_window();
             match Recorder::new() {
                 Ok(r) => { self.health = format!("Capture: {}", r.capture); self.rec = Some(r); }
@@ -133,11 +143,8 @@ impl Engine {
             self.end_match("game closed");
             self.rec = None;
             self.state.clear();
-            if self.s.upload && self.s.bulk_upload && !self.session.is_empty() {
-                let _ = self.jobs.send(Job::Bulk(std::mem::take(&mut self.session)));
-            }
-            self.session.clear();
-            if self.s.shutdown { self.shutdown_at = Some(Instant::now()); }
+            self.job(Job::UploadRest);
+            self.shutdown_armed = self.s.shutdown;
         }
     }
 
@@ -207,8 +214,7 @@ impl Engine {
         log::info!("match {} ended ({why}): {} kills", l.m.id, l.m.kills.len());
         self.ui.recording(false, 0);
         self.ui.card(format!("Match done · {} kills", l.m.kills.len()), "Cutting clips…".into(), Some(0.0));
-        self.session.push(l.dir.clone());
-        let _ = self.jobs.send(Job::Process(l.dir));
+        self.job(Job::Process(l.dir));
     }
 
     fn detect(&mut self) {
@@ -261,9 +267,9 @@ impl Engine {
                 });
             }
             Cmd::YoutubeDisconnect => youtube::disconnect(),
-            Cmd::Upload { id } => { let _ = self.jobs.send(Job::Upload(dir(&id))); }
-            Cmd::Highlights { id } => { let _ = self.jobs.send(Job::Recut(dir(&id))); }
-            Cmd::Short { id } => { let _ = self.jobs.send(Job::Short(dir(&id))); }
+            Cmd::Upload { id } => { self.job(Job::Upload(dir(&id))); }
+            Cmd::Highlights { id } => { self.job(Job::Recut(dir(&id))); }
+            Cmd::Short { id } => { self.job(Job::Short(dir(&id))); }
             Cmd::Trim { id, clip, start, end } => {
                 let d = dir(&id);
                 if let Some(mut m) = Match::load(&d) {
@@ -272,12 +278,12 @@ impl Engine {
                         c.start = start.max(0.0);
                         c.end = if m.duration > 0.0 { end.min(m.duration) } else { end };
                         m.save(&d);
-                        let _ = self.jobs.send(Job::Recut(d));
+                        self.job(Job::Recut(d));
                     }
                 }
             }
             Cmd::Delete { id } => if !id.is_empty() && !id.contains(['/', '\\', '.']) { clips::remove_match(dir(&id)); },
-            Cmd::CancelShutdown => { self.shutdown_at = None; self.ui.notice("Shutdown cancelled"); }
+            Cmd::CancelShutdown => { self.disarm_shutdown(); self.ui.notice("Shutdown cancelled"); }
             Cmd::Quit => return false,
         }
         true
@@ -290,7 +296,7 @@ impl Engine {
                 if m.state == "recording" || m.state == "processing" {
                     m.state = "processing".into();
                     m.save(&d);
-                    let _ = self.jobs.send(Job::Process(d));
+                    self.job(Job::Process(d));
                 }
             }
         }
@@ -315,20 +321,38 @@ impl Engine {
     }
 
     fn shutdown_tick(&mut self) {
-        let Some(at) = self.shutdown_at else { return };
-        let w = self.work.lock().unwrap().clone();
-        if w.queued > 0 || !w.label.is_empty() { self.shutdown_at = Some(Instant::now()); return; }
+        if !self.shutdown_armed { return; }
+        if !self.s.shutdown { return self.disarm_shutdown(); }
+        if self.work.lock().unwrap().jobs > 0 { self.shutdown_at = None; return; }
+        if self.shutdown_at.is_none() && youtube::connected() && !pending(&self.s.clips_dir).is_empty() {
+            self.disarm_shutdown();
+            self.ui.notice("Not shutting down: some highlights didn't upload");
+            self.ui.notify("Not shutting down", "Some highlights didn't upload. They are still on this PC.", None);
+            return;
+        }
+        let at = *self.shutdown_at.get_or_insert_with(Instant::now);
         let left = 60u64.saturating_sub(at.elapsed().as_secs());
         if left == 60 || left == 30 || left == 10 {
             self.ui.notify("Shutting down", &format!("The PC shuts down in {left} s. Cancel from the tray menu."), None);
         }
-        if left == 0 { sys::shutdown_pc(); self.shutdown_at = None; }
+        if left == 0 {
+            log::info!("everything is done: shutting down");
+            sys::shutdown_pc();
+            self.disarm_shutdown();
+        }
+    }
+
+    fn disarm_shutdown(&mut self) { self.shutdown_armed = false; self.shutdown_at = None; }
+
+    fn job(&self, j: Job) {
+        self.work.lock().unwrap().jobs += 1;
+        let _ = self.jobs.send(j);
     }
 
     fn write_status(&self) {
         if let Some(l) = &self.live { l.m.save(&l.dir); }
         let w = self.work.lock().unwrap().clone();
-        let busy = self.live.is_some() || w.queued > 0 || !w.label.is_empty();
+        let busy = self.live.is_some() || w.jobs > 0;
         self.ui.keep_awake(self.s.keep_awake && busy);
         let live = self.live.as_ref().map(|l| json!({
             "id": l.m.id, "map": l.m.map, "round": l.m.rounds.len(), "kills": l.m.kills.len(),
@@ -348,6 +372,17 @@ impl Engine {
 
 fn match_dirs(root: &str) -> Vec<PathBuf> {
     fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join("match.json").exists()).collect()
+}
+
+/// Matches from the last 24 hours whose highlights aren't on YouTube yet, oldest first. Read from
+/// disk, so an app restart, a crash or a failed upload never loses a match.
+fn pending(root: &str) -> Vec<PathBuf> {
+    let recent = |p: PathBuf| fs::metadata(p).and_then(|f| f.modified())
+        .is_ok_and(|t| t.elapsed().unwrap_or_default() < Duration::from_secs(86_400));
+    let mut v: Vec<PathBuf> = match_dirs(root).into_iter().filter(|d| Match::load(d).is_some_and(|m|
+        m.map != SESSION && m.upload.state != "done" && !m.highlights.is_empty() && recent(d.join(&m.highlights)))).collect();
+    v.sort();
+    v
 }
 
 fn read_commands() -> Vec<Cmd> {
@@ -376,10 +411,17 @@ fn worker(rx: Receiver<Job>, ui: Ui, work: Arc<Mutex<Work>>) {
                 if r.is_ok() { ui.notify("Short ready", "Vertical 9:16 video saved.", Some(d.join("short.mp4"))); }
                 r.map(|_| ())
             }
-            Job::Bulk(dirs) => bulk(&dirs, &s, &ui, &set),
+            Job::UploadRest if !youtube::connected() => Ok(()),
+            Job::UploadRest => {
+                let dirs = pending(&s.clips_dir);
+                log::info!("VALORANT closed: {} matches to upload{}", dirs.len(), if s.bulk_upload { " as one video" } else { "" });
+                if s.bulk_upload { bulk(&dirs, &s, &ui, &set) }
+                else { dirs.iter().map(|d| upload(d, &s, &ui, &set)).fold(Ok(()), |a, r| a.and(r)) }
+            }
         };
         if let Err(e) = r { ui.notice(&e); ui.notify("Something went wrong", &e, None); }
         set("", 0.0);
+        work.lock().unwrap().jobs -= 1;
     }
 }
 
@@ -396,7 +438,7 @@ fn process(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<(
     }
     let best = m.clips.iter().max_by_key(|c| c.kills.len()).map(|c| format!(" · {} in R{}", c.tag, c.round)).unwrap_or_default();
     let summary = format!("{} clips{best}", m.clips.len());
-    if s.upload && !s.bulk_upload && youtube::connected() {
+    if !s.bulk_upload && youtube::connected() {
         ui.card("Match done".into(), summary, Some(0.3));
         upload(d, s, ui, set)
     } else {
@@ -409,12 +451,15 @@ fn process(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<(
 fn describe(m: &Match) -> String {
     let mut s = format!("{} · {}\n\n", m.map, m.started.replace('T', " "));
     for c in &m.clips { s += &format!("Round {}: {}\n", c.round, c.tag); }
+    s = s.chars().take(4800).collect();       // YouTube refuses descriptions over 5000 bytes
     s + "\nRecorded and clipped by Valorant Clipper."
 }
 
 fn upload(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<(), String> {
     let Some(mut m) = Match::load(d) else { return Ok(()) };
     if m.highlights.is_empty() { return Ok(()); }
+    // Asked twice: the first upload finished and its files are already cleaned up.
+    if m.upload.state == "done" && !d.join(&m.highlights).exists() { return Ok(()); }
     m.upload.state = "uploading".into();
     m.save(d);
     let title = youtube::next_title();
@@ -430,6 +475,7 @@ fn upload(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<()
             m.upload = clips::Upload { state: "done".into(), progress: 1.0, url: url.clone(), error: String::new() };
             m.save(d);
             ui.card("Uploaded".into(), title.clone(), None);
+            log::info!("uploaded {title}: {}", m.upload.url);
             ui.notify("Highlights uploaded", &title, Some(PathBuf::from(url)));
             if s.delete_after_upload { clips::remove_videos(d.to_path_buf()); }
             Ok(())
@@ -442,6 +488,9 @@ fn upload(d: &Path, s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<()
     }
 }
 
+/// Map name that marks the combined video's folder.
+const SESSION: &str = "Session";
+
 /// The session's match.json: what it was made of (maps, kills, rounds, clips), for the app and
 /// the YouTube description.
 fn session_summary(id: String, matches: &[(PathBuf, Match)]) -> Match {
@@ -449,7 +498,7 @@ fn session_summary(id: String, matches: &[(PathBuf, Match)]) -> Match {
     maps.dedup();
     let n = matches.len();
     let mut m = Match {
-        id, map: "Session".into(), started: matches[0].1.started.clone(), ended: sys::local_time().iso(),
+        id, map: SESSION.into(), started: matches[0].1.started.clone(), ended: sys::local_time().iso(),
         result: format!("{n} match{} · {}", if n == 1 { "" } else { "es" }, maps.join(", ")),
         highlights: "highlights.mp4".into(), state: "ready".into(), ..Default::default()
     };
@@ -463,21 +512,104 @@ fn session_summary(id: String, matches: &[(PathBuf, Match)]) -> Match {
     m
 }
 
-/// One video for the whole session: the matches' highlights joined in order.
+/// One video for all the matches: their highlights joined in order.
 fn bulk(dirs: &[PathBuf], s: &Settings, ui: &Ui, set: &dyn Fn(&str, f64)) -> Result<(), String> {
     let matches: Vec<(PathBuf, Match)> = dirs.iter().filter_map(|d| Some((d.clone(), Match::load(d)?)))
-        .filter(|(_, m)| !m.highlights.is_empty()).collect();
-    if matches.is_empty() || !youtube::connected() { return Ok(()); }
+        .collect();
+    if matches.is_empty() { return Ok(()); }
     set("Joining the session", 0.0);
     let parts: Vec<Clip> = matches.iter().map(|(d, m)| Clip { file: d.join(&m.highlights).to_string_lossy().into(), ..Default::default() }).collect();
     let root = Path::new(&s.clips_dir);
     let name = format!("Session {}", sys::local_time().iso().replace(':', "-"));
     let session = root.join(&name);
     let _ = fs::create_dir_all(session.join("clips"));
-    clips::highlights(&session, &parts)?;
-    let m = session_summary(name, &matches);
-    m.save(&session);
-    upload(&session, s, ui, set)?;
-    if s.delete_after_upload { for d in dirs { clips::remove_match(d.clone()); } }
+    let r = clips::highlights(&session, &parts).and_then(|_| {
+        session_summary(name, &matches).save(&session);
+        upload(&session, s, ui, set)
+    });
+    if r.is_err() {
+        // The matches keep their own highlights and are joined again next time.
+        clips::remove_match(session);
+        return r;
+    }
+    let done = Match::load(&session).map(|m| m.upload).unwrap_or_default();
+    for (d, mut m) in matches {
+        if s.delete_after_upload { clips::remove_match(d); } else { m.upload = done.clone(); m.save(&d); }
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pending_finds_todays_matches_that_are_not_uploaded() {
+        let root = std::env::temp_dir().join(format!("vc-pending-{}", std::process::id()));
+        let add = |id: &str, map: &str, state: &str, video: bool| {
+            let d = root.join(id);
+            fs::create_dir_all(&d).unwrap();
+            if video { fs::write(d.join("highlights.mp4"), b"x").unwrap(); }
+            let upload = clips::Upload { state: state.into(), ..Default::default() };
+            Match { map: map.into(), highlights: "highlights.mp4".into(), upload, ..Default::default() }.save(&d);
+        };
+        add("3 failed before", "Bind", "failed", true);
+        add("1 never tried", "Split", "", true);
+        add("2 uploaded", "Haven", "done", true);
+        add("4 video gone", "Lotus", "", false);
+        add("Session x", SESSION, "failed", true);
+        add("0 old", "Pearl", "", true);
+        fs::File::options().write(true).open(root.join("0 old/highlights.mp4")).unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(90_000)).unwrap();
+        let got: Vec<_> = pending(root.to_str().unwrap()).iter().map(|d| d.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(got, ["1 never tried", "3 failed before"]);
+    }
+
+    #[test]
+    fn shutdown_countdown_waits_for_every_job() {
+        let root = std::env::temp_dir().join(format!("vc-shutdown-{}", std::process::id()));
+        let s = Settings { shutdown: true, clips_dir: root.to_string_lossy().into(), ..Default::default() };
+        let (jobs, _rx) = unbounded();
+        let mut e = Engine {
+            s, s_time: None, ui: Ui::new("Off", "Left"), tail: Tail::open().0, state: String::new(), map: String::new(), game: false,
+            rec: None, live: None, jobs, work: Arc::default(), health: String::new(), shutdown_armed: false, shutdown_at: None,
+        };
+        e.shutdown_tick();
+        assert!(e.shutdown_at.is_none(), "not armed");
+        e.shutdown_armed = true;
+        e.job(Job::UploadRest);
+        e.shutdown_tick();
+        assert!(e.shutdown_armed && e.shutdown_at.is_none(), "an upload is still queued");
+        e.work.lock().unwrap().jobs -= 1;
+        e.shutdown_tick();
+        assert!(e.shutdown_at.is_some(), "all done: counting down");
+        e.command(Cmd::CancelShutdown);
+        e.shutdown_tick();
+        assert!(e.shutdown_at.is_none(), "cancelled");
+    }
+
+    #[test]
+    #[ignore = "needs ffmpeg on PATH"]
+    fn joins_highlights_from_several_match_folders() {
+        let root = std::env::temp_dir().join(format!("vc-join it's {}", std::process::id()));
+        let ff = |a: &[&str]| std::process::Command::new(clips::ffmpeg()).args(a).output().unwrap();
+        let mut matches = Vec::new();
+        for i in 0..3 {
+            let d = root.join(format!("match {i}"));
+            fs::create_dir_all(&d).unwrap();
+            let out = d.join("highlights.mp4");
+            assert!(ff(&["-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", out.to_str().unwrap()]).status.success());
+            matches.push((d, Match { map: format!("Map{i}"), highlights: "highlights.mp4".into(), ..Default::default() }));
+        }
+        let session = root.join("Session x");
+        fs::create_dir_all(session.join("clips")).unwrap();
+        let parts: Vec<Clip> = matches.iter().map(|(d, m)| Clip { file: d.join(&m.highlights).to_string_lossy().into(), ..Default::default() }).collect();
+        let r = clips::highlights(&session, &parts);
+        let info = String::from_utf8_lossy(&ff(&["-i", session.join("highlights.mp4").to_str().unwrap()]).stderr).into_owned();
+        let _ = fs::remove_dir_all(&root);
+        r.unwrap();
+        assert!(info.contains("Duration: 00:00:06"), "{info}");
+        assert_eq!(session_summary("x".into(), &matches).result, "3 matches · Map0, Map1, Map2");
+    }
 }

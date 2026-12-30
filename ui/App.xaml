@@ -3,14 +3,21 @@
     x:Class="ValorantClipper_UI.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:ValorantClipper_UI"
-    RequestedTheme="Dark">
+    xmlns:local="using:ValorantClipper_UI">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="KillBrush" Color="#FFD54A" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="KillBrush" Color="#8A5A00" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <Style x:Key="Card" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -18,9 +25,14 @@
                 <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="Padding" Value="20" />
             </Style>
-            <SolidColorBrush x:Key="KillBrush" Color="#FFD54A" />
+            <!-- Styles, so text built in code also changes with the Windows theme while it is on screen -->
+            <Style x:Key="SecondaryText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="KillText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource KillBrush}" />
+            </Style>
             <SolidColorBrush x:Key="DeathBrush" Color="#B02E2E" />
-            <SolidColorBrush x:Key="RecBrush" Color="#FF5A5A" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
