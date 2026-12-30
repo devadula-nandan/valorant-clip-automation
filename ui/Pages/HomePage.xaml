@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ValorantClipper_UI.Pages">
 
-    <ScrollViewer>
+    <ScrollViewer IsTabStop="True">
         <StackPanel Padding="32,16,32,32" Spacing="16">
             <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Home" />
 
@@ -46,7 +46,7 @@
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Map" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveMap" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel></Border>
                 <Border Grid.Column="1" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Round" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveRound" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel></Border>
-                <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Kills clipped" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveKills" Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{StaticResource KillBrush}" /></StackPanel></Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Kills clipped" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveKills" Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{ThemeResource KillBrush}" /></StackPanel></Border>
                 <Border Grid.Column="3" Style="{StaticResource Card}"><StackPanel><TextBlock Text="Recording for" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><TextBlock x:Name="LiveClock" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel></Border>
             </Grid>
 

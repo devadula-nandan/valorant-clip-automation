@@ -44,8 +44,8 @@ public sealed partial class SettingsPage : Page
 
         Section("YouTube");
         Youtube();
-        Toggle("upload", "Upload highlights after each match", "Titles look like \"Valorant Highlights 14 Dec 2026 (1)\".", true);
-        Toggle("bulk_upload", "Upload all of today's matches as one video instead", "Waits until you close VALORANT.", false);
+        Toggle("bulk_upload", "Upload highlights as", "One video per match uploads right after each match. One video for all matches uploads when you close VALORANT.", false,
+            on: "One video for all matches", off: "One video per match");
         Combo("privacy", "Visibility", ["private", "unlisted", "public"], "private");
         Text("playlist", "Playlist", "VALORANT");
         Toggle("delete_after_upload", "Delete a match from this PC after it uploads", null, false);
@@ -59,7 +59,7 @@ public sealed partial class SettingsPage : Page
         Toggle("start_with_windows", "Start with Windows", "Runs quietly in the tray.", true);
         Toggle("launch_game", "Open VALORANT when Valorant Clipper starts", null, true);
         Toggle("keep_awake", "Keep the PC awake while recording or uploading", null, true);
-        Toggle("shutdown", "Shut down when everything is done", "Once uploads finish after you close VALORANT. You get 60 s to cancel.", false);
+        Toggle("shutdown", "Shut down when everything is done", "After you close VALORANT and every upload is finished. You get 60 s to cancel. If an upload fails, the PC stays on.", false);
 
         Section("About");
         Root.Children.Add(new SettingsCard
@@ -85,9 +85,10 @@ public sealed partial class SettingsPage : Page
     void Card(string header, string? desc, FrameworkElement content) =>
         Root.Children.Add(new SettingsCard { Header = header, Description = desc, Content = content });
 
-    void Toggle(string key, string header, string? desc, bool def)
+    void Toggle(string key, string header, string? desc, bool def, string? on = null, string? off = null)
     {
         var t = new ToggleSwitch { IsOn = _s[key] is JsonValue v && v.TryGetValue(out bool b) ? b : def };
+        if (on is not null) (t.OnContent, t.OffContent) = (on, off);
         t.Toggled += (_, _) => { _s[key] = t.IsOn; Save(); };
         Card(header, desc, t);
     }

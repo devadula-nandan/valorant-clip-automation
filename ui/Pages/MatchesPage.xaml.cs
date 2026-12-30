@@ -25,11 +25,11 @@ public sealed class MatchItem
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new StackPanel();
         left.Children.Add(new TextBlock { Text = Title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-        left.Children.Add(new TextBlock { Text = Sub, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        left.Children.Add(new TextBlock { Text = Sub, Style = (Style)Application.Current.Resources["SecondaryText"] });
         g.Children.Add(left);
-        if (kills) Put(g, new TextBlock { Text = Kills, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["KillBrush"] }, 1);
+        if (kills) Put(g, new TextBlock { Text = Kills, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["KillText"] }, 1);
         Put(g, new TextBlock { Text = Badge, VerticalAlignment = VerticalAlignment.Center, MinWidth = 120, TextAlignment = TextAlignment.Right,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] }, 2);
+            Style = (Style)Application.Current.Resources["SecondaryText"] }, 2);
         var del = new Button
         {
             Content = new FontIcon { Glyph = "\uE74D", FontSize = 14 }, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),

@@ -14,6 +14,12 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        // The minimize/maximize/close buttons don't follow the theme by themselves.
+        var root = (FrameworkElement)Content;
+        void ThemeCaption() => AppWindow.TitleBar.ButtonForegroundColor = AppWindow.TitleBar.ButtonHoverForegroundColor =
+            root.ActualTheme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+        root.ActualThemeChanged += (_, _) => ThemeCaption();
+        root.Loaded += (_, _) => ThemeCaption();
         AppWindow.SetIcon("Assets/AppIcon.ico");
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
         // Mouse back/forward side buttons (also when a list or button already handled the click).

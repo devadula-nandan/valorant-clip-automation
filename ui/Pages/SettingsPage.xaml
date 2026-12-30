@@ -4,7 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <ScrollViewer>
+    <!-- Takes focus on empty-space clicks; otherwise WinUI focuses the first input inside -->
+    <ScrollViewer IsTabStop="True">
         <StackPanel x:Name="Root" Padding="32,16,32,32" Spacing="4">
             <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" Margin="0,0,0,12" />
         </StackPanel>

@@ -139,7 +139,7 @@ public sealed partial class MatchPage : Page
             Child = new TextBlock { Text = c.Tag, Foreground = new SolidColorBrush(Colors.Black), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold } });
         var t = new StackPanel();
         t.Children.Add(new TextBlock { Text = c.Name });
-        t.Children.Add(new TextBlock { Text = c.Span, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        t.Children.Add(new TextBlock { Text = c.Span, FontSize = 12, Style = (Style)Application.Current.Resources["SecondaryText"] });
         Grid.SetColumn(t, 1);
         g.Children.Add(t);
         return g;

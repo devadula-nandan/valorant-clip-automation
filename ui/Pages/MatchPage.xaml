@@ -33,7 +33,7 @@
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="16">
                 <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12">
-                    <Run Foreground="{StaticResource KillBrush}" Text="▮" /> kill
+                    <Run Foreground="#FFD54A" Text="▮" /> kill
                     <Run Foreground="{StaticResource DeathBrush}" Text="  ▮" /> death
                     <Run Foreground="{ThemeResource AccentFillColorDefaultBrush}" Text="  ▬" /> clip  ·  click to jump
                 </TextBlock>
