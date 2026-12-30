@@ -14,10 +14,20 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        // The minimize/maximize/close buttons don't follow the theme by themselves.
+        // The minimize/maximize/close buttons don't follow the theme by themselves, and any state
+        // left unset is drawn in the accent color. These are the Windows 11 greys (close stays red).
         var root = (FrameworkElement)Content;
-        void ThemeCaption() => AppWindow.TitleBar.ButtonForegroundColor = AppWindow.TitleBar.ButtonHoverForegroundColor =
-            root.ActualTheme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+        void ThemeCaption()
+        {
+            var dark = root.ActualTheme == ElementTheme.Dark;
+            static Windows.UI.Color Grey(byte v) => Windows.UI.Color.FromArgb(255, v, v, v);
+            var b = AppWindow.TitleBar;
+            b.ButtonBackgroundColor = b.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+            b.ButtonForegroundColor = b.ButtonHoverForegroundColor = Grey(dark ? (byte)255 : (byte)0);
+            b.ButtonInactiveForegroundColor = b.ButtonPressedForegroundColor = Grey(dark ? (byte)0x78 : (byte)0x90);
+            b.ButtonHoverBackgroundColor = Grey(dark ? (byte)0x2D : (byte)0xE9);
+            b.ButtonPressedBackgroundColor = Grey(dark ? (byte)0x29 : (byte)0xED);
+        }
         root.ActualThemeChanged += (_, _) => ThemeCaption();
         root.Loaded += (_, _) => ThemeCaption();
         AppWindow.SetIcon("Assets/AppIcon.ico");
